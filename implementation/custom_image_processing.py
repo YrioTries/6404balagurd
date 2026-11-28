@@ -141,15 +141,13 @@ class CustomImageProcessing(interfaces.IImageProcessing):
                             [1, 2, 1]], dtype=np.float32)
 
         gray = self._rgb_to_grayscale(image).astype(np.float32)
-        gray = self._gamma_correction(gray, 2.2)
+        gray = self._smooth(gray, 3)
         edges_x = self._convolution(gray, sobel_x)
         edges_y = self._convolution(gray, sobel_y)
 
         edges = np.sqrt(edges_x ** 2 + edges_y ** 2)
 
-        edges = self._smooth(edges, 3)
-
-        threshold = np.percentile(edges, 96)
+        threshold = np.percentile(edges, 86)
 
         result = np.zeros_like(edges)
         result[edges > threshold] = 255
