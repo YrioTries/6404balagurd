@@ -10,8 +10,8 @@ import os
 import random
 from typing import Any
 
-from implementation.lab2.artwork_image import Artwork
-from implementation.lab2.time_measure import timer
+from implementation.artwork_image import Artwork
+from implementation.time_measure import timer
 import imageio.v3 as iio
 import numpy as np
 import requests
