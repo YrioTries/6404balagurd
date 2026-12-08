@@ -37,7 +37,33 @@ class ImageProcessing(interfaces.IImageProcessing):
         Возвращает:
             np.ndarray: Изображение после применения свёртки.
         """
-        return cv2.filter2D(image, -1, kernel)
+        return cv2.filter2D(
+            image,
+            -1,
+            kernel,
+            borderType=cv2.BORDER_CONSTANT,
+        )
+
+    def gaussian_smoothing(self, image: np.ndarray) -> np.ndarray:
+        """
+        Выполняет гауссовское сглаживание изображения
+        с использованием библиотеки OpenCV.
+
+        Args:
+            image (np.ndarray): Входное изображение.
+
+        Returns:
+            np.ndarray: Изображение после гауссовского сглаживания.
+        """
+        if image.ndim == 3:
+            image = self._rgb_to_grayscale(image)
+
+        return cv2.GaussianBlur(
+            image,
+            (3, 3),
+            sigmaX=0,
+            borderType=cv2.BORDER_CONSTANT,
+        )
 
     def _rgb_to_grayscale(self, image: np.ndarray) -> np.ndarray:
         """
@@ -52,6 +78,9 @@ class ImageProcessing(interfaces.IImageProcessing):
         Возвращает:
             np.ndarray: Одноканальное изображение в оттенках серого.
         """
+        if image.ndim == 2:
+            return image
+
         return cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
 
     def _gamma_correction(self, image: np.ndarray, gamma: float) -> np.ndarray:
@@ -105,7 +134,10 @@ class ImageProcessing(interfaces.IImageProcessing):
         gray = np.float32(gray)
         dst = cv2.cornerHarris(gray, 2, 3, 0.04)
         dst = cv2.dilate(dst, None)
-        result = image.copy()
+        if image.ndim == 2:
+            result = cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
+        else:
+            result = image.copy()
         result[dst > 0.01 * dst.max()] = [255, 0, 0]
         return result
 
