@@ -26,6 +26,8 @@ def main() -> None:
         api_data = processor.get_artwork_images_json(limit)
 
         if api_data:
+            processor.save_metadata(api_data)
+
             artworks = processor.json_to_artworks(api_data)
             if not artworks:
                 print("Не удалось создать ни одного объекта Artwork.")
