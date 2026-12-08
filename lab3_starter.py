@@ -10,9 +10,7 @@ lab3_starter.py.
 
 import argparse
 from collections.abc import Generator, Iterable
-import math
 import os
-from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -74,7 +72,9 @@ def filter_valid_dates(
         valid_mask = (cleaned["begin_date"] >= -15_000) & (
             cleaned["begin_date"] <= current_year
         )
-        cleaned = cleaned[valid_mask]
+        valid_mask &= cleaned["begin_date"].mod(1).eq(0)
+        cleaned = cleaned.loc[valid_mask].copy()
+        cleaned["begin_date"] = cleaned["begin_date"].astype(int)
         if not cleaned.empty:
             yield cleaned[["Department", "begin_date"]]
 
@@ -98,9 +98,9 @@ def compute_object_age(
         transformed["age"] = current_year - transformed["begin_date"]
         yield transformed
 
-
 def aggregate_department_stats(
     dfs: Iterable[pd.DataFrame],
+    current_year: int = CURRENT_YEAR,
 ) -> Generator[tuple[pd.DataFrame, dict[str, pd.Series]], None, None]:
     """
     Агрегирует данные по отделам музея в один проход:
@@ -110,6 +110,7 @@ def aggregate_department_stats(
     Args:
         dfs (Iterable[pd.DataFrame]): Поток чанков со столбцами Department,
             begin_date и age.
+        current_year (int): Год, использованный для расчёта возраста.
 
     Yields:
         tuple[pd.DataFrame, dict[str, pd.Series]]:
@@ -118,7 +119,6 @@ def aggregate_department_stats(
     stats_df = pd.DataFrame(
         columns=["count", "age_sum", "age_sq_sum", "min_date", "max_date"],
     )
-    ages_by_dept: dict[str, list[float]] = {}
     yearly_counts: dict[str, dict[int, int]] = {}
 
     for df in dfs:
@@ -157,9 +157,6 @@ def aggregate_department_stats(
 
         for dept, group in df.groupby("Department", sort=False):
             dept_name = str(dept)
-            ages_by_dept.setdefault(dept_name, []).extend(
-                group["age"].astype(float).tolist(),
-            )
             year_vc = group["begin_date"].astype(int).value_counts()
             dept_years = yearly_counts.setdefault(dept_name, {})
             for year_val, cnt_val in year_vc.items():
@@ -167,18 +164,36 @@ def aggregate_department_stats(
                     dept_years.get(int(year_val), 0) + int(cnt_val)
                 )
 
+    if stats_df.empty:
+        yield stats_df, {}
+        return
+
     stats_df["mean_age"] = stats_df["age_sum"] / stats_df["count"]
     variance = (
         stats_df["age_sq_sum"] - (stats_df["age_sum"] ** 2) / stats_df["count"]
-    ) / np.maximum(stats_df["count"] - 1, 1)
+    ) / (stats_df["count"] - 1).replace(0, np.nan)
     stats_df["std"] = np.sqrt(np.maximum(variance, 0.0))
+    # Нормальное приближение для доверительного интервала среднего.
     stats_df["ci_95"] = 1.96 * stats_df["std"] / np.sqrt(stats_df["count"])
     stats_df["date_spread"] = stats_df["max_date"] - stats_df["min_date"]
 
     scatter_lows: list[float] = []
     scatter_highs: list[float] = []
     for dept_name in stats_df.index:
-        q_low, q_high = np.percentile(ages_by_dept[str(dept_name)], [2.5, 97.5])
+        # Возраст восстанавливается из года создания и текущего года.
+        years = yearly_counts[str(dept_name)]
+        sorted_years = sorted(years, reverse=True)
+        ages = current_year - np.array(sorted_years)
+        counts = np.array([years[year] for year in sorted_years])
+        cumulative = np.cumsum(counts)
+
+        # Линейная интерполяция, аналогичная np.percentile.
+        positions = (cumulative[-1] - 1) * np.array([0.025, 0.975])
+        lower = np.floor(positions).astype(int)
+        upper = np.ceil(positions).astype(int)
+        low_values = ages[np.searchsorted(cumulative, lower, side="right")]
+        high_values = ages[np.searchsorted(cumulative, upper, side="right")]
+        q_low, q_high = low_values + (positions - lower) * (high_values - low_values)
         scatter_lows.append(float(q_low))
         scatter_highs.append(float(q_high))
 
@@ -192,7 +207,6 @@ def aggregate_department_stats(
     }
     yield stats_df, series_by_dept
 
-
 def plot_departments_age(stats_df: pd.DataFrame) -> None:
     """
     Строит столбцовую диаграмму среднего возраста объектов по отделам музея
@@ -203,8 +217,8 @@ def plot_departments_age(stats_df: pd.DataFrame) -> None:
     """
     fig, ax = plt.subplots(figsize=(13, 7))
     y_pos = np.arange(len(stats_df))
-    err_low = np.maximum(0.0, stats_df["mean_age"] - stats_df["scatter_low"])
-    err_high = np.maximum(0.0, stats_df["scatter_high"] - stats_df["mean_age"])
+    scatter_center = (stats_df["scatter_low"] + stats_df["scatter_high"]) / 2
+    scatter_half = (stats_df["scatter_high"] - stats_df["scatter_low"]) / 2
 
     ax.barh(
         y_pos,
@@ -215,26 +229,27 @@ def plot_departments_age(stats_df: pd.DataFrame) -> None:
         label="Средний возраст (лет)",
     )
     ax.errorbar(
-        stats_df["mean_age"],
+        scatter_center,
         y_pos,
-        xerr=[err_low, err_high],
+        xerr=scatter_half,
         fmt="none",
         ecolor="#DD8452",
         elinewidth=1.5,
         capsize=3,
         label="95% интервал рассеяния (2.5%–97.5%)",
     )
+    valid_ci = stats_df["ci_95"].notna()
     ax.errorbar(
-        stats_df["mean_age"],
-        y_pos,
-        xerr=stats_df["ci_95"],
+        stats_df.loc[valid_ci, "mean_age"],
+        y_pos[valid_ci.to_numpy()],
+        xerr=stats_df.loc[valid_ci, "ci_95"],
         fmt="o",
         color="#C44E52",
         ecolor="#C44E52",
         elinewidth=2.5,
         capsize=4,
         markersize=4,
-        label="95% доверительный интервал",
+        label="95% доверительный интервал (прибл.)",
     )
 
     ax.set_yticks(y_pos)
@@ -252,9 +267,9 @@ def plot_departments_age(stats_df: pd.DataFrame) -> None:
 
 
 def plot_max_spread_timeline(
-    stats_df: pd.DataFrame,
-    series_by_dept: dict[str, pd.Series],
-    window: int = 50,
+        stats_df: pd.DataFrame,
+        series_by_dept: dict[str, pd.Series],
+        window: int = 50,
 ) -> None:
     """
     Строит временной график создания объектов со скользящим средним
@@ -328,6 +343,9 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    if args.chunk_size <= 0 or args.window <= 0:
+        parser.error("Размер чанка и окно должны быть положительными.")
+
     if not os.path.exists(args.csv):
         print(f"Ошибка: файл {args.csv} не найден в корне проекта.")
         return
@@ -340,6 +358,10 @@ def main() -> None:
         ),
     )
     stats_df, series_by_dept = next(pipeline)
+
+    if stats_df.empty:
+        print("Нет корректных данных для анализа.")
+        return
 
     cols_to_show = [
         "count",
@@ -354,6 +376,7 @@ def main() -> None:
 
     plot_departments_age(stats_df)
     plot_max_spread_timeline(stats_df, series_by_dept, window=args.window)
+
 
 if __name__ == "__main__":
     main()
