@@ -7,6 +7,7 @@ Metropolitan Museum of Art, их обработки и сохранения ре
 
 import csv
 import os
+import json
 import random
 from typing import Any
 
@@ -225,12 +226,31 @@ class ArtworkImageProcessor:
             f"Всего изображений: {images_num}.",
         )
 
+        kernel = np.array([
+            [0, -1, 0],
+            [-1, 5, -1],
+            [0, -1, 0],
+        ], dtype=np.float32)
+
         for index, artwork in enumerate(artworks):
             processed_image: dict[str, Any] = {
                 "original": artwork.image.copy(),
+
+                "gray_custom": artwork.grayscale_custom(),
+                "gray_lib": artwork.grayscale_lib(),
+
+                "mask_custom": artwork.convolution_custom(kernel),
+                "mask_lib": artwork.convolution_lib(kernel),
+
+                "gauss_custom": artwork.gaussian_blur_custom(),
+                "gauss_lib": artwork.gaussian_blur(),
+
                 "edges_custom": artwork.detect_edges_custom(),
                 "edges_lib": artwork.detect_edges_lib(),
+
                 "corners_custom": artwork.detect_corners_custom(),
+                "corners_lib": artwork.detect_corners_lib(),
+
                 "object_id": artwork.object_id,
             }
             processed_images.append(processed_image)
@@ -299,23 +319,17 @@ class ArtworkImageProcessor:
         for index, processed_image in enumerate(processed_images):
             file_name = f"{index + 1}_{processed_image['object_id']}"
             try:
-                iio.imwrite(
-                    os.path.join(target_dir, f"{file_name}_original.jpg"),
-                    processed_image["original"],
-                )
-                iio.imwrite(
-                    os.path.join(target_dir, f"{file_name}_edges_custom.jpg"),
-                    processed_image["edges_custom"],
-                )
-                iio.imwrite(
-                    os.path.join(target_dir, f"{file_name}_edges_lib.jpg"),
-                    processed_image["edges_lib"],
-                )
-                iio.imwrite(
-                    os.path.join(target_dir, f"{file_name}_corners_custom.jpg"),
-                    processed_image["corners_custom"],
-                )
+                for method, image in processed_image.items():
+                    if method == "object_id":
+                        continue
+
+                    iio.imwrite(
+                        os.path.join(target_dir, f"{file_name}_{method}.jpg"),
+                        image,
+                    )
+
                 print(f"Сохранено изображение {index + 1}...")
+
             except Exception as err:
                 print(f"Ошибка при сохранении изображения {index + 1}: {err}")
 
@@ -360,3 +374,15 @@ class ArtworkImageProcessor:
             f"Всего изображений сохранено: {images_num}. "
             f"Путь к директории: {target_dir}",
         )
+
+    def save_metadata(self, json_list: list[dict[str, Any]]) -> None:
+        """Сохраняет метаданные картин в JSON-файлы."""
+        target_dir = self._prepare_output_dir()
+
+        for item in json_list:
+            object_id = item.get("objectID", 0)
+
+            path = os.path.join(target_dir, f"{object_id}.json")
+
+            with open(path, "w", encoding="utf-8") as file:
+                json.dump(item, file, ensure_ascii=False, indent=4)
