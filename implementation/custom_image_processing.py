@@ -7,6 +7,7 @@
 - свёртка изображения с ядром
 - преобразование RGB-изображения в оттенки серого
 - гамма-коррекция
+- гауссовское сглаживание
 - обнаружение границ (оператор Собеля)
 - обнаружение углов (алгоритм Харриса)
 - обнаружение окружностей (метод пока не реализован)
@@ -29,6 +30,7 @@ class CustomImageProcessing(interfaces.IImageProcessing):
 
     Методы:
         _convolution(image, kernel): Выполняет свёртку изображения с ядром.
+        gaussian_smoothing(image): Выполняет гауссовское сглаживание.
         _rgb_to_grayscale(image): Преобразует RGB-изображение в оттенки серого.
         _gamma_correction(image, gamma): Применяет гамма-коррекцию.
         edge_detection(image): Обнаруживает границы (Sobel).
@@ -41,7 +43,7 @@ class CustomImageProcessing(interfaces.IImageProcessing):
 
 
         Args:
-            image (np.ndarray): Входное изображение (может быть цветным или чёрно-белым).
+            image (np.ndarray): Входное полутоновое изображение.
             kernel (np.ndarray): Ядро свёртки (матрица).
 
         Returns:
@@ -58,24 +60,52 @@ class CustomImageProcessing(interfaces.IImageProcessing):
 
         return output
 
+    def gaussian_smoothing(self, image: np.ndarray) -> np.ndarray:
+        """
+        Выполняет гауссовское сглаживание изображения
+        с использованием маски размером 3×3.
+
+        Args:
+            image (np.ndarray): Входное изображение.
+
+        Returns:
+            np.ndarray: Изображение после гауссовского сглаживания.
+        """
+        if image.ndim == 3:
+            image = self._rgb_to_grayscale(image)
+
+        kernel = np.array([
+            [1, 2, 1],
+            [2, 4, 2],
+            [1, 2, 1],
+        ], dtype=np.float32) / 16
+
+        return np.clip(
+            np.rint(self._convolution(image, kernel)),
+            0,
+            255,
+        ).astype(np.uint8)
+
     def _rgb_to_grayscale(self, image: np.ndarray) -> np.ndarray:
         """
         Преобразует RGB-изображение в оттенки серого.
 
-        Использует функцию cv2.cvtColor для преобразования цветного изображения
-        в чёрно-белое.
-
         Args:
-            image (np.ndarray): Входное RGB-изображение.
+            image (np.ndarray): Входное изображение.
 
         Returns:
-            np.ndarray: Одноканальное изображение в оттенках серого.
+            np.ndarray: Одноканальное полутоновое изображение.
         """
-        red_ch, green_ch, blue_ch = image[:, :, 0], image[:, :, 1], image[:, :, 2]
-        gray_img = red_ch * 0.299 + green_ch * 0.587 + blue_ch * 0.114
-        gray_img = gray_img.astype(np.uint8)
+        if image.ndim == 2:
+            return image
 
-        return gray_img
+        red_ch = image[:, :, 0]
+        green_ch = image[:, :, 1]
+        blue_ch = image[:, :, 2]
+
+        gray_img = red_ch * 0.299 + green_ch * 0.587 + blue_ch * 0.114
+
+        return np.rint(gray_img).astype(np.uint8)
 
     def _gamma_correction(self, image: np.ndarray, gamma: float) -> np.ndarray:
         """
