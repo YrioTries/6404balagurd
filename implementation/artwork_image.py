@@ -278,3 +278,71 @@ class Artwork:
             artist=self._artist,
             url=self._url,
         )
+
+    def grayscale_custom(self) -> np.ndarray:
+        """
+        Преобразует RGB-изображение в оттенки серого.
+
+        Использует пользовательскую реализацию на основе библиотеки NumPy.
+
+        Returns:
+            np.ndarray: Одноканальное изображение в оттенках серого.
+        """
+        return self._custom_image_processor._rgb_to_grayscale(self.image)
+
+    def grayscale_lib(self) -> np.ndarray:
+        """
+        Преобразует RGB-изображение в оттенки серого.
+
+        Использует библиотечную функцию cv2.cvtColor.
+
+        Returns:
+            np.ndarray: Одноканальное изображение в оттенках серого.
+        """
+        return self._lib_image_processor._rgb_to_grayscale(self.image)
+
+    def convolution_custom(self, kernel: np.ndarray) -> np.ndarray:
+        """
+        Выполняет свёртку изображения с заданным ядром.
+
+        Использует пользовательскую реализацию на основе библиотеки NumPy.
+        Предварительно изображение преобразуется в оттенки серого.
+
+        Args:
+            kernel (np.ndarray): Ядро свёртки (матрица).
+
+        Returns:
+            np.ndarray: Изображение после применения свёртки.
+        """
+        gray = self.grayscale_custom().astype(np.float32)
+        result = self._custom_image_processor._convolution(gray, kernel)
+        return np.clip(np.rint(result), 0, 255).astype(np.uint8)
+
+    def convolution_lib(self, kernel: np.ndarray) -> np.ndarray:
+        """
+        Выполняет свёртку изображения с заданным ядром.
+
+        Использует библиотечную функцию cv2.filter2D.
+        Предварительно изображение преобразуется в оттенки серого.
+
+        Args:
+            kernel (np.ndarray): Ядро свёртки (матрица).
+
+        Returns:
+            np.ndarray: Изображение после применения свёртки.
+        """
+        gray = self.grayscale_lib().astype(np.float32)
+        result = self._lib_image_processor._convolution(gray, kernel)
+        return np.clip(np.rint(result), 0, 255).astype(np.uint8)
+
+    def gaussian_blur_custom(self) -> np.ndarray:
+        """
+        Применяет гауссовское сглаживание к изображению.
+
+        Использует пользовательскую реализацию на основе библиотеки NumPy
+        с применением маски Гаусса размером 3×3.
+
+        Returns:
+            np.ndarray: Изображение после гауссовского сглаживания.
+        """
+        return self._custom_image_processor.gaussian_smoothing(self.image)
