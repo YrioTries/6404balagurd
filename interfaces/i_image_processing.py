@@ -41,6 +41,19 @@ class IImageProcessing(ABC):
         pass
 
     @abstractmethod
+    def gaussian_smoothing(self, image: np.ndarray) -> np.ndarray:
+        """
+        Выполняет гауссовское сглаживание изображения.
+
+        Args:
+            image (np.ndarray): Входное изображение.
+
+        Returns:
+            np.ndarray: Изображение после гауссовского сглаживания.
+        """
+        pass
+
+    @abstractmethod
     def _rgb_to_grayscale(self, image: np.ndarray) -> np.ndarray:
         """
         Преобразует RGB-изображение в оттенки серого.
