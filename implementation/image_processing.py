@@ -39,6 +39,27 @@ class ImageProcessing(interfaces.IImageProcessing):
         """
         return cv2.filter2D(image, -1, kernel)
 
+    def gaussian_smoothing(self, image: np.ndarray) -> np.ndarray:
+        """
+        Выполняет гауссовское сглаживание изображения
+        с использованием библиотеки OpenCV.
+
+        Args:
+            image (np.ndarray): Входное изображение.
+
+        Returns:
+            np.ndarray: Изображение после гауссовского сглаживания.
+        """
+        if image.ndim == 3:
+            image = self._rgb_to_grayscale(image)
+
+        return cv2.GaussianBlur(
+            image,
+            (3, 3),
+            sigmaX=0,
+            borderType=cv2.BORDER_CONSTANT,
+        )
+
     def _rgb_to_grayscale(self, image: np.ndarray) -> np.ndarray:
         """
         Преобразует RGB-изображение в оттенки серого.
