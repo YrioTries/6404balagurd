@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "metetl-balagur-6404"
+version = "0.1.0"
+description = "Обработка изображений и анализ коллекции Metropolitan Museum of Art"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{name = "Dmitry Balagur"}]
+dependencies = [
+    "numpy", "pandas", "matplotlib", "opencv-python", "imageio",
+    "pillow", "requests", "aiohttp", "aiofiles",
+]
+
+[project.scripts]
+metetl = "metetl.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
