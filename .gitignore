@@ -5,4 +5,15 @@ __pycache__/
 *.pyc
 .flake8
 lab2_results/
+lab4_results/
+test_image/
+lab4_sequential_results/
+images/
+logs/
+egg-info/
+plots/
+data/
+MetObjects.csv
+
+
 
